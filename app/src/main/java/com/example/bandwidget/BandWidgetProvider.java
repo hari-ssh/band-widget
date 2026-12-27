@@ -4,6 +4,7 @@ import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Handler;
@@ -28,19 +29,31 @@ public class BandWidgetProvider extends AppWidgetProvider {
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
         for (int appWidgetId : appWidgetIds) {
-            Intent intent = new Intent(context, BandWidgetProvider.class);
-            intent.setAction(ACTION_CHECK_BAND);
-            PendingIntent pendingIntent = PendingIntent.getBroadcast(
-                    context,
-                    0,
-                    intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-            );
-
-            RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_band);
-            views.setOnClickPendingIntent(R.id.widget_root, pendingIntent);
-            appWidgetManager.updateAppWidget(appWidgetId, views);
+            appWidgetManager.updateAppWidget(appWidgetId, buildViews(context, "BAND"));
         }
+    }
+
+    private RemoteViews buildViews(Context context, String label) {
+        Intent intent = new Intent(context, BandWidgetProvider.class);
+        intent.setAction(ACTION_CHECK_BAND);
+        PendingIntent pendingIntent = PendingIntent.getBroadcast(
+                context,
+                0,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_band);
+        views.setTextViewText(R.id.widget_label, label);
+        views.setOnClickPendingIntent(R.id.widget_root, pendingIntent);
+        views.setOnClickPendingIntent(R.id.widget_label, pendingIntent);
+        return views;
+    }
+
+    private void updateAllWidgets(Context context, String label) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        ComponentName widget = new ComponentName(context, BandWidgetProvider.class);
+        manager.updateAppWidget(widget, buildViews(context, label));
     }
 
     @Override
@@ -53,16 +66,20 @@ public class BandWidgetProvider extends AppWidgetProvider {
         final BroadcastReceiver.PendingResult pendingResult = goAsync();
         final Context appContext = context.getApplicationContext();
 
+        // Instant visual feedback so you know the tap worked
+        updateAllWidgets(appContext, "...");
+
         new Thread(() -> {
             String message;
             try {
                 message = readActiveBands();
             } catch (Exception e) {
-                message = "Error: " + e.getMessage();
+                message = "ERR";
             }
 
             final String finalMessage = message;
             new Handler(Looper.getMainLooper()).post(() -> {
+                updateAllWidgets(appContext, finalMessage);
                 Toast.makeText(appContext, finalMessage, Toast.LENGTH_LONG).show();
                 pendingResult.finish();
             });
@@ -83,7 +100,7 @@ public class BandWidgetProvider extends AppWidgetProvider {
                     continue;
                 }
                 if (line.contains("CellInfoNr:")) {
-                    String band = extractBand(line, "5G: n");
+                    String band = extractBand(line, "n");
                     if (band == null) {
                         String arfcn = extractNumber(line, NR_ARFCN_PATTERN);
                         if (arfcn != null) {
@@ -94,7 +111,7 @@ public class BandWidgetProvider extends AppWidgetProvider {
                         results.add(band);
                     }
                 } else if (line.contains("CellInfoLte:")) {
-                    String band = extractBand(line, "4G: B");
+                    String band = extractBand(line, "B");
                     if (band == null) {
                         String earfcn = extractNumber(line, LTE_EARFCN_PATTERN);
                         if (earfcn != null) {
@@ -107,12 +124,15 @@ public class BandWidgetProvider extends AppWidgetProvider {
                 }
             }
         }
-        process.waitFor();
 
-        if (results.isEmpty()) {
-            return "No active band found";
+        int exitCode = process.waitFor();
+        if (exitCode != 0) {
+            return "NO ROOT";
         }
-        return String.join(" | ", results);
+        if (results.isEmpty()) {
+            return "NO BAND";
+        }
+        return String.join("\n", results);
     }
 
     private String extractBand(String line, String prefix) {
@@ -132,28 +152,28 @@ public class BandWidgetProvider extends AppWidgetProvider {
     }
 
     private String nrArfcnToBand(int arfcn) {
-        if (arfcn >= 151600 && arfcn <= 160600) return "5G: n28";
-        if (arfcn >= 620000 && arfcn <= 653333) return "5G: n78";
-        if (arfcn >= 653334 && arfcn <= 680000) return "5G: n77";
-        if (arfcn >= 460000 && arfcn <= 480000) return "5G: n40";
-        if (arfcn >= 499200 && arfcn <= 537999) return "5G: n41";
-        if (arfcn >= 422000 && arfcn <= 434000) return "5G: n1";
-        if (arfcn >= 361000 && arfcn <= 376000) return "5G: n3";
-        if (arfcn >= 173800 && arfcn <= 178800) return "5G: n5";
-        if (arfcn >= 185000 && arfcn <= 192000) return "5G: n8";
-        if (arfcn >= 693334 && arfcn <= 733333) return "5G: n79";
-        return "5G ARFCN: " + arfcn;
+        if (arfcn >= 151600 && arfcn <= 160600) return "n28";
+        if (arfcn >= 620000 && arfcn <= 653333) return "n78";
+        if (arfcn >= 653334 && arfcn <= 680000) return "n77";
+        if (arfcn >= 460000 && arfcn <= 480000) return "n40";
+        if (arfcn >= 499200 && arfcn <= 537999) return "n41";
+        if (arfcn >= 422000 && arfcn <= 434000) return "n1";
+        if (arfcn >= 361000 && arfcn <= 376000) return "n3";
+        if (arfcn >= 173800 && arfcn <= 178800) return "n5";
+        if (arfcn >= 185000 && arfcn <= 192000) return "n8";
+        if (arfcn >= 693334 && arfcn <= 733333) return "n79";
+        return "NR:" + arfcn;
     }
 
     private String lteEarfcnToBand(int earfcn) {
-        if (earfcn >= 0 && earfcn <= 599) return "4G: B1";
-        if (earfcn >= 1200 && earfcn <= 1949) return "4G: B3";
-        if (earfcn >= 2400 && earfcn <= 2649) return "4G: B5";
-        if (earfcn >= 3450 && earfcn <= 3799) return "4G: B8";
-        if (earfcn >= 6150 && earfcn <= 6449) return "4G: B20";
-        if (earfcn >= 9210 && earfcn <= 9659) return "4G: B28";
-        if (earfcn >= 38650 && earfcn <= 39649) return "4G: B40";
-        if (earfcn >= 39650 && earfcn <= 41589) return "4G: B41";
-        return "4G EARFCN: " + earfcn;
+        if (earfcn >= 0 && earfcn <= 599) return "B1";
+        if (earfcn >= 1200 && earfcn <= 1949) return "B3";
+        if (earfcn >= 2400 && earfcn <= 2649) return "B5";
+        if (earfcn >= 3450 && earfcn <= 3799) return "B8";
+        if (earfcn >= 6150 && earfcn <= 6449) return "B20";
+        if (earfcn >= 9210 && earfcn <= 9659) return "B28";
+        if (earfcn >= 38650 && earfcn <= 39649) return "B40";
+        if (earfcn >= 39650 && earfcn <= 41589) return "B41";
+        return "LTE:" + earfcn;
     }
 }
