@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:label="Band Widget"
+        android:theme="@android:style/Theme.DeviceDefault">
+
+        <receiver
+            android:name=".BandWidgetProvider"
+            android:exported="true"
+            android:label="Check Band">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.bandwidget.ACTION_CHECK_BAND" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/band_widget_info" />
+        </receiver>
+
+    </application>
+</manifest>
